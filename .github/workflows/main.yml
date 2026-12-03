@@ -7,8 +7,6 @@ on: [push, workflow_dispatch]
 jobs:
   build:
     runs-on: self-hosted
-    env:
-      DOTNET_INSTALL_DIR: /home/actions-runner/dotnet
     steps:
       - name: Check out repository code
         uses: actions/checkout@v5
@@ -16,6 +14,8 @@ jobs:
           fetch-depth: 0
       - name: Set up .NET 9
         uses: actions/setup-dotnet@v5
+        env:
+          DOTNET_INSTALL_DIR: ${{ runner.temp }}/dotnet
         with:
           dotnet-version: 9
       - name: Build projects
@@ -33,9 +33,6 @@ jobs:
   test:
     runs-on: self-hosted
     needs: build
-    env:
-      DOTNET_INSTALL_DIR: /home/actions-runner/dotnet
-      NUGET_PACKAGES: /home/actions-runner/.nuget/packages
     steps:
       - name: Check out repository code
         uses: actions/checkout@v5
@@ -47,6 +44,8 @@ jobs:
           name: build
       - name: Set up .NET 9
         uses: actions/setup-dotnet@v5
+        env:
+          DOTNET_INSTALL_DIR: ${{ runner.temp }}/dotnet
         with:
           dotnet-version: 9
           cache: true
@@ -72,10 +71,6 @@ jobs:
   analyze:
     runs-on: self-hosted
     needs: test
-    env:
-      DOTNET_INSTALL_DIR: /home/actions-runner/dotnet
-      DOTNET_TOOLS_INSTALL_DIR: /home/actions-runner/dotnet-tools
-      NUGET_PACKAGES: /home/actions-runner/.nuget/packages
     steps:
       - name: Check out repository code
         uses: actions/checkout@v5
@@ -87,6 +82,8 @@ jobs:
           name: build
       - name: Set up .NET 9
         uses: actions/setup-dotnet@v5
+        env:
+          DOTNET_INSTALL_DIR: ${{ runner.temp }}/dotnet
         with:
           dotnet-version: 9
           cache: true
@@ -94,24 +91,27 @@ jobs:
             Deo.Backend.Tests/packages.lock.json
             Deo.Frontend.Tests/packages.lock.json
       - name: Set up dotnet tools
+        env:
+          DOTNET_TOOLS_INSTALL_DIR: ${{ runner.temp }}/dotnet-tools
         run: |
           dotnet tool install --tool-path "${DOTNET_TOOLS_INSTALL_DIR}" dotnet-sonarscanner
           dotnet tool install --tool-path "${DOTNET_TOOLS_INSTALL_DIR}" dotnet-coverage
+          echo "${DOTNET_TOOLS_INSTALL_DIR}" >> "$GITHUB_PATH"
       - name: Restore dependencies
         run: |
           dotnet restore --locked-mode Deo.Backend.Tests
           dotnet restore --locked-mode Deo.Frontend.Tests
       - name: Analyze projects
         run: |
-          /home/actions-runner/dotnet-tools/dotnet-sonarscanner begin \
+          dotnet-sonarscanner begin \
             /k:"${{ secrets.SONAR_KEY }}" \
             /d:sonar.token="${{ secrets.SONAR_TOKEN }}" \
             /d:sonar.host.url="${{ secrets.SONAR_HOST_URL }}" \
             /d:sonar.scanner.scanAll=false \
             /d:sonar.cs.vscoveragexml.reportsPaths=*.coverage.xml
-          /home/actions-runner/dotnet-tools/dotnet-coverage collect "dotnet test Deo.Backend.Tests" -f xml -o "backend.coverage.xml"
-          /home/actions-runner/dotnet-tools/dotnet-coverage collect "dotnet test Deo.Frontend.Tests" -f xml -o "frontend.coverage.xml"
-          /home/actions-runner/dotnet-tools/dotnet-sonarscanner end /d:sonar.token="${{ secrets.SONAR_TOKEN }}"
+          dotnet-coverage collect "dotnet test Deo.Backend.Tests" -f xml -o "backend.coverage.xml"
+          dotnet-coverage collect "dotnet test Deo.Frontend.Tests" -f xml -o "frontend.coverage.xml"
+          dotnet-sonarscanner end /d:sonar.token="${{ secrets.SONAR_TOKEN }}"
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
         with:
